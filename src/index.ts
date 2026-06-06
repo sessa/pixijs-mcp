@@ -2,19 +2,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod'
-import { evaluate, screenshotBase64, sendKey, isConnected } from './bridge.js'
-import {
-  JS_CHECK_CONNECTION,
-  JS_GET_APP_INFO,
-  JS_GET_TICKER,
-  JS_COUNT_NODES,
-  jsGetSceneTree,
-  jsGetNode,
-  jsFindNodes,
-  jsSetNodeProperty,
-  jsTickerControl,
-  jsSetTickerSpeed,
-} from './pixi.js'
+import { call, evaluate, screenshotBase64, sendKey, isConnected } from './bridge.js'
 
 const server = new McpServer({
   name: 'pixijs',
@@ -41,7 +29,7 @@ server.tool(
         hint: 'Could not evaluate JS in the page. Is Chrome running with --remote-debugging-port=9222 and the app open? Set PIXI_URL to match the tab.',
       })
     }
-    return json(await evaluate(JS_CHECK_CONNECTION))
+    return json(await call('checkConnection'))
   },
 )
 
@@ -49,21 +37,21 @@ server.tool(
   'get_app_info',
   'High-level snapshot of the PixiJS Application: renderer type/size/resolution, screen dimensions, ticker (FPS/min/max/deltaMS/speed/started), and stage child count.',
   {},
-  async () => json(await evaluate(JS_GET_APP_INFO)),
+  async () => json(await call('getAppInfo')),
 )
 
 server.tool(
   'get_ticker',
   'Current ticker stats: FPS, minFPS, maxFPS, deltaMS, deltaTime, speed, started, and listener count. Useful for diagnosing frame-rate and update issues.',
   {},
-  async () => json(await evaluate(JS_GET_TICKER)),
+  async () => json(await call('getTicker')),
 )
 
 server.tool(
   'count_nodes',
   'Total number of display objects in the scene graph and a breakdown by type (Sprite, Container, Graphics, Text, etc.). Useful for spotting leaks or unexpectedly large trees.',
   {},
-  async () => json(await evaluate(JS_COUNT_NODES)),
+  async () => json(await call('countNodes')),
 )
 
 // ---------------------------------------------------------------------------
@@ -86,7 +74,7 @@ server.tool(
       .optional()
       .describe('How many levels deep to recurse. Default 3.'),
   },
-  async ({ path, depth }) => json(await evaluate(jsGetSceneTree(path, depth ?? 3))),
+  async ({ path, depth }) => json(await call('getSceneTree', { path: path ?? '', depth: depth ?? 3 })),
 )
 
 server.tool(
@@ -97,7 +85,7 @@ server.tool(
       .string()
       .describe('Node path, "/"-joined child indices from the stage (e.g. "0/2/1"). "" = stage.'),
   },
-  async ({ path }) => json(await evaluate(jsGetNode(path))),
+  async ({ path }) => json(await call('getNode', { path })),
 )
 
 server.tool(
@@ -111,7 +99,8 @@ server.tool(
       .describe('Case-insensitive substring to match against node type (e.g. "sprite", "text", "container").'),
     limit: z.number().int().min(1).max(500).optional().describe('Max matches to return. Default 50.'),
   },
-  async ({ query, type, limit }) => json(await evaluate(jsFindNodes(query, type, limit ?? 50))),
+  async ({ query, type, limit }) =>
+    json(await call('findNodes', { query: query ?? '', type: type ?? '', limit: limit ?? 50 })),
 )
 
 // ---------------------------------------------------------------------------
@@ -169,7 +158,7 @@ server.tool(
       .describe('Property to set.'),
     value: z.union([z.number(), z.boolean()]).describe('New value (number, or boolean for visible/renderable).'),
   },
-  async ({ path, property, value }) => json(await evaluate(jsSetNodeProperty(path, property, value))),
+  async ({ path, property, value }) => json(await call('setNodeProperty', { path, property, value })),
 )
 
 server.tool(
@@ -178,7 +167,7 @@ server.tool(
   {
     action: z.enum(['start', 'stop', 'update']).describe('start = resume, stop = pause, update = step one frame.'),
   },
-  async ({ action }) => json(await evaluate(jsTickerControl(action))),
+  async ({ action }) => json(await call('tickerControl', { action })),
 )
 
 server.tool(
@@ -187,7 +176,7 @@ server.tool(
   {
     speed: z.number().min(0).max(10).describe('Speed multiplier applied to deltaTime.'),
   },
-  async ({ speed }) => json(await evaluate(jsSetTickerSpeed(speed))),
+  async ({ speed }) => json(await call('setTickerSpeed', { speed })),
 )
 
 async function main() {

@@ -170,6 +170,16 @@ stage; `"0"` is its first child; `"0/2/1"` is the second child of the third chil
 first child. Use `find_nodes` to discover paths, then `get_node` / `set_node_property` to
 act on them.
 
+## Architecture
+
+The page-side logic lives in a single real function (`src/agent.ts`) rather than a pile of
+interpolated code strings. On first use it is serialized with `Function.prototype.toString()`
+and injected once to install `window.__PIXI_MCP__`. Each tool then calls a named method on
+`window.__PIXI_MCP__.api`, passing its arguments as **JSON data** — request data is never
+interpolated into page code, which avoids escaping and injection pitfalls. The agent is
+re-injected automatically if the page reloads. The only dynamic code is the optional,
+operator-provided `PIXI_APP_EXPR`.
+
 ## Compatibility
 
 Designed for **PixiJS v8** (uses `label`, `app.renderer`, `app.ticker`). It also works with

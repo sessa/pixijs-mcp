@@ -1,7 +1,9 @@
 import CDP from 'chrome-remote-interface'
+import { AGENT_VERSION, AgentMethod, buildAgentSource } from './agent.js'
 
 let client: CDP.Client | null = null
 let runtimeDomain: CDP.Client['Runtime'] | null = null
+let agentReady = false
 
 const CDP_HOST = process.env.CDP_HOST ?? 'localhost'
 const CDP_PORT = parseInt(process.env.CDP_PORT ?? '9222', 10)
@@ -55,6 +57,7 @@ export async function disconnect(): Promise<void> {
     await client.close()
     client = null
     runtimeDomain = null
+    agentReady = false
   }
 }
 
@@ -88,11 +91,51 @@ export async function evaluate<T = unknown>(expression: string): Promise<T> {
     ) {
       client = null
       runtimeDomain = null
+      agentReady = false
       await connect()
       return evaluate<T>(expression)
     }
     throw err
   }
+}
+
+/**
+ * Install the page-side agent (window.__PIXI_MCP__) exactly once per page.
+ */
+async function ensureAgent(): Promise<void> {
+  if (agentReady) return
+  await evaluate(buildAgentSource(process.env.PIXI_APP_EXPR))
+  agentReady = true
+}
+
+/**
+ * Call a named method on the page-side agent, passing arguments as JSON data.
+ * The method name comes from this codebase's fixed set and the args are
+ * JSON-serialized, so no request data is ever interpolated into page code.
+ * Transparently re-injects the agent if the page reloaded out from under us.
+ */
+export async function call<T = unknown>(
+  method: AgentMethod,
+  args: Record<string, unknown> = {},
+): Promise<T> {
+  await connect()
+  await ensureAgent()
+
+  const argsJson = JSON.stringify(args)
+  const methodJson = JSON.stringify(method)
+  const guarded = `(window.__PIXI_MCP__ && window.__PIXI_MCP__.version === ${AGENT_VERSION})
+    ? window.__PIXI_MCP__.api[${methodJson}](${argsJson})
+    : { __needsAgent: true }`
+
+  let result = await evaluate<T & { __needsAgent?: boolean }>(guarded)
+  if (result && (result as { __needsAgent?: boolean }).__needsAgent) {
+    agentReady = false
+    await ensureAgent()
+    result = await evaluate<T & { __needsAgent?: boolean }>(
+      `window.__PIXI_MCP__.api[${methodJson}](${argsJson})`,
+    )
+  }
+  return result as T
 }
 
 export async function screenshotBase64(scale = 1): Promise<string> {
