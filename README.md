@@ -66,7 +66,13 @@ npm run dev
 
 ### 4. Register with your MCP client
 
-**Cursor** (`~/.cursor/mcp.json` or project `.cursor/mcp.json`):
+Once published to npm you can run it with `npx -y pixijs-mcp`. To run a local checkout
+instead, swap the command for `node /absolute/path/to/pixijs-mcp/dist/index.js` (or
+`npx tsx /absolute/path/to/pixijs-mcp/src/index.ts` to skip the build).
+
+#### Cursor
+
+Add to `~/.cursor/mcp.json` (global) or project `.cursor/mcp.json`:
 
 ```json
 {
@@ -82,18 +88,39 @@ npm run dev
 }
 ```
 
-Or run a local checkout directly:
+#### Claude Desktop
+
+Edit `claude_desktop_config.json` (Settings → Developer → Edit Config), then restart Claude.
+
+- macOS: `~/Library/Application Support/Claude/claude_desktop_config.json`
+- Windows: `%APPDATA%\Claude\claude_desktop_config.json`
 
 ```json
 {
   "mcpServers": {
     "pixijs": {
-      "command": "node",
-      "args": ["/absolute/path/to/pixijs-mcp/dist/index.js"]
+      "command": "npx",
+      "args": ["-y", "pixijs-mcp"],
+      "env": {
+        "PIXI_URL": "localhost:3000"
+      }
     }
   }
 }
 ```
+
+#### Claude Code (CLI)
+
+Register it with `claude mcp add` (use `--scope user` to make it available in every project):
+
+```bash
+claude mcp add pixijs \
+  --scope user \
+  --env PIXI_URL=localhost:3000 \
+  -- npx -y pixijs-mcp
+```
+
+Then check it with `claude mcp list` and `claude mcp get pixijs`.
 
 ## Configuration
 
